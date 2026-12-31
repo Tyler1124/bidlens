@@ -1,0 +1,500 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BidLens</title>
+<style>
+  :root{
+    /* datagallery-lab/datafoundry · apps/web/src/app/globals.css（Codex-style neutral workbench） */
+    --surface:#ffffff;
+    --surface-subtle:#f7f7f8;
+    --surface-hover:#f0f0f2;
+    --border:#ececf0;
+    --border-strong:#dcdce2;
+    --fg:#0d0d0d;
+    --fg2:#4d4d4d;
+    --fg3:#8a8a99;
+    --ok:#3f7d63;
+    --ok-soft:rgba(63,125,99,.08);
+    --warn:#9a6a30;
+    --warn-soft:rgba(154,106,48,.08);
+    --shadow-card:0 1px 1px rgb(13 13 13 / .02);
+    --shadow-composer:0 8px 28px -6px rgba(15,23,42,.12), 0 2px 8px -2px rgba(15,23,42,.05);
+    --ring:0 0 0 2px rgb(13 13 13 / .14);
+    --font:ui-sans-serif, system-ui, -apple-system, "Segoe UI",
+      "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+    --mono:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{
+    font-family:var(--font); background:var(--surface-subtle); color:var(--fg);
+    font-size:14px; line-height:1.5; -webkit-font-smoothing:antialiased;
+  }
+  button{font:inherit;color:inherit;cursor:pointer}
+  svg{display:block}
+  .tabular{font-variant-numeric:tabular-nums}
+
+  /* 覆盖式滚动条：平时透明，hover / focus 才出现（照他们的 globals.css） */
+  *::-webkit-scrollbar{width:6px; height:6px}
+  *::-webkit-scrollbar-thumb{background:transparent; border-radius:9999px}
+  *:hover::-webkit-scrollbar-thumb{background:rgba(13,13,13,.16)}
+  *::-webkit-scrollbar-track{background:transparent}
+
+  /* 三列：260 / 中 1fr（对话，内容列 760 居中）/ 右 400（结果台） */
+  .app{
+    display:grid; grid-template-columns:260px minmax(0,1fr) 400px;
+    height:100vh; overflow:hidden; background:var(--surface-subtle);
+    transition:grid-template-columns .3s ease;
+  }
+  .app.side-collapsed{grid-template-columns:56px minmax(0,1fr) 400px}
+  .app.side-collapsed .side-head .who, .app.side-collapsed .side-block,
+  .app.side-collapsed .side-new, .app.side-collapsed .side-list, .app.side-collapsed .side-foot .txt{display:none}
+  .app.side-collapsed .side-head{padding:0 10px}
+  .app.side-collapsed .side-head .icbtn svg{transform:rotate(180deg)}
+
+  /* ── 左：文档 ─────────────────────────────── */
+  .side{display:flex; flex-direction:column; min-height:0; background:var(--surface); border-right:1px solid var(--border)}
+  .side-head{display:flex; align-items:center; gap:12px; height:64px; padding:0 16px; border-bottom:1px solid var(--border); flex:none}
+  .tile{width:36px; height:36px; border-radius:8px; border:1px solid var(--border); background:var(--surface);
+    display:grid; place-items:center; font-size:14px; font-weight:600; box-shadow:var(--shadow-card); flex:none}
+  .who{min-width:0; flex:1}
+  .who h1{margin:0; font-size:14px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .who p{margin:0; font-size:12px; color:var(--fg3)}
+  .icbtn{display:grid; place-items:center; width:30px; height:30px; border:0; border-radius:8px;
+    background:transparent; color:var(--fg3); transition:background .2s, color .2s; flex:none}
+  .icbtn:hover{background:var(--surface-subtle); color:var(--fg)}
+  .icbtn svg{width:14px; height:14px; transition:transform .3s ease}
+
+  .slabel{font-size:11px; font-weight:600; letter-spacing:.08em; color:var(--fg3); text-transform:uppercase}
+  .side-block{border-bottom:1px solid var(--border); padding:8px 10px 6px}
+  .side-block .slabel{padding:2px 6px 4px; display:block}
+  .resrow{display:flex; align-items:center; gap:8px; padding:6px 6px; border-radius:8px; font-size:13px; color:var(--fg2);
+    cursor:pointer; transition:background .2s}
+  .resrow:hover{background:var(--surface-subtle); color:var(--fg)}
+  .resrow svg{width:15px; height:15px; color:var(--fg3); flex:none}
+  .resrow .n{margin-left:auto; font-size:11px; color:var(--fg3)}
+
+  .side-new{border-bottom:1px solid var(--border); padding:10px}
+  .side-new .btn{width:100%; height:36px; font-size:13px}
+  .search{width:100%; height:36px; margin-top:8px; border:1px solid var(--border); border-radius:8px;
+    background:var(--surface); padding:0 12px; font-size:13px; color:var(--fg); outline:none; transition:border-color .2s}
+  .search::placeholder{color:var(--fg3)}
+  .search:focus{border-color:var(--fg3)}
+
+  .side-list{flex:1; min-height:0; overflow:auto; padding:6px 10px 12px}
+  .side-list .slabel{padding:4px 6px 6px; display:block}
+  .doc{display:block; padding:8px 8px; border-radius:8px; cursor:pointer; transition:background .2s}
+  .doc + .doc{margin-top:1px}
+  .doc:hover{background:var(--surface-subtle)}
+  .doc.on{background:var(--surface-subtle); box-shadow:inset 0 0 0 1px var(--border)}
+  .doc .t{font-size:13px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .doc .m{font-size:12px; color:var(--fg3); margin-top:2px}
+
+  /* 通用按钮 */
+  .btn{display:inline-flex; align-items:center; justify-content:center; gap:6px;
+    height:32px; padding:0 12px; border-radius:8px; border:1px solid var(--border);
+    background:var(--surface); color:var(--fg2); font-size:12px; font-weight:500;
+    transition:border-color .2s, background .2s, color .2s}
+  .btn:hover{border-color:var(--fg3); background:var(--surface-subtle); color:var(--fg)}
+  .btn.primary{background:var(--fg); border-color:var(--fg); color:#fff; font-weight:600}
+  .btn.primary:hover{background:#3a3a3a; border-color:#3a3a3a; color:#fff}
+  .btn svg{width:13px; height:13px}
+
+  /* ── 中：对话（照 ChatPane：头部 64 / 内容列 760 居中 / 输入框）── */
+  .chat{display:flex; flex-direction:column; min-width:0; min-height:0; background:var(--surface)}
+  .chead{flex:none; display:flex; align-items:center; gap:12px; height:64px; padding:0 20px; border-bottom:1px solid var(--border)}
+  .chead .ttl{font-size:16px; font-weight:600}
+  .chead .sub{font-size:12px; color:var(--fg3); margin-top:2px}
+  .chead .right{margin-left:auto; display:flex; align-items:center; gap:8px; flex:none}
+  .pill{display:inline-flex; align-items:center; gap:6px; border-radius:999px; padding:2px 10px; font-size:12px; font-weight:500;
+    color:var(--ok); background:var(--ok-soft); border:1px solid rgba(63,125,99,.2)}
+  .pill i{width:5px; height:5px; border-radius:50%; background:currentColor; display:inline-block}
+
+  .chat-body{flex:1; min-height:0; overflow:auto; display:flex}
+  .chat-col{width:100%; max-width:760px; margin:0 auto; padding:0 32px; display:flex; flex-direction:column}
+
+  /* 欢迎屏（照 DataTaskWelcome：56px 方图标 / 18px 标题 / chips / 三张提示卡 / kbd 提示） */
+  .welcome{flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:32px 0 16px}
+  .welcome .hero{width:56px; height:56px; border-radius:16px; border:1px solid var(--border); background:var(--surface-subtle);
+    display:grid; place-items:center; color:var(--fg); margin-bottom:24px}
+  .welcome .hero svg{width:26px; height:26px}
+  .welcome h2{margin:0; font-size:18px; font-weight:600; text-align:center}
+  .welcome p.sub{margin:8px 0 0; max-width:440px; text-align:center; font-size:14px; line-height:24px; color:var(--fg2)}
+  .wchips{display:flex; flex-wrap:wrap; justify-content:center; gap:8px; margin-top:22px}
+  .chip{display:inline-flex; align-items:center; gap:6px; border:1px solid var(--border); border-radius:999px;
+    background:var(--surface-subtle); padding:3px 10px; font-size:11px; font-weight:500; color:var(--fg2);
+    transition:background .2s, border-color .2s, color .2s}
+  .chip:hover{background:var(--surface-hover); border-color:var(--border-strong); color:var(--fg)}
+  .prompts{margin-top:30px; width:100%; max-width:520px; display:grid; gap:12px}
+  .prompt{display:block; width:100%; text-align:left; border:1px solid var(--border); border-radius:12px; background:var(--surface);
+    padding:12px 16px; box-shadow:var(--shadow-card); transition:border-color .2s, background .2s}
+  .prompt:hover{border-color:rgba(58,58,58,.5); background:var(--surface-subtle)}
+  .prompt .top{display:flex; align-items:flex-start; justify-content:space-between; gap:12px}
+  .prompt .ttl{font-size:14px; font-weight:500}
+  .prompt .desc{margin-top:2px; font-size:12px; color:var(--fg3)}
+  .prompt .use{flex:none; border:1px solid var(--border); background:var(--surface-subtle); border-radius:999px;
+    padding:1px 8px; font-size:10px; font-weight:600; color:var(--fg3)}
+  .prompt .q{margin:8px 0 0; font-family:var(--mono); font-size:11px; line-height:20px; color:var(--fg2)}
+  .kbdhint{margin-top:22px; font-size:12px; color:var(--fg3)}
+  kbd{border:1px solid var(--border); background:var(--surface-subtle); border-radius:4px; padding:1px 5px; font-family:var(--mono); font-size:10px}
+
+  /* 对话流 */
+  .thread{display:none; flex-direction:column; gap:14px; padding:20px 0 8px}
+  .thread.on{display:flex}
+  .welcome.hide{display:none}
+  @keyframes step-in{from{opacity:0; transform:translateY(6px)} to{opacity:1; transform:none}}
+  .msg{animation:step-in .18s ease both}
+  .msg.ai{font-size:14px; line-height:1.65}
+  .msg.ai p{margin:0}
+  .msg.ai p + p{margin-top:8px}
+  .msg.user{align-self:flex-end; background:var(--fg); color:#fff; border-radius:14px 14px 4px 14px; padding:8px 13px; font-size:13px; max-width:85%}
+  .qbox{margin-top:9px; border-left:2px solid var(--border-strong); padding:1px 0 1px 10px; color:var(--fg2); font-size:13px; line-height:1.6}
+  .srcbtn{border:0; background:none; padding:0; font-size:12px; color:var(--fg3); margin-top:6px; text-decoration:underline; text-underline-offset:3px}
+  .srcbtn:hover{color:var(--fg)}
+  .mactions{display:flex; gap:6px; margin-top:10px}
+  .mbtn{border:1px solid var(--border); background:var(--surface); border-radius:8px; padding:5px 10px; font-size:11.5px; font-weight:500; color:var(--fg2); transition:background .2s,border-color .2s,color .2s}
+  .mbtn:hover{border-color:var(--fg3); background:var(--surface-subtle); color:var(--fg)}
+  .mbtn.primary{background:var(--fg); color:#fff; border-color:var(--fg); font-weight:600}
+  .mbtn.primary:hover{background:#3a3a3a; border-color:#3a3a3a; color:#fff}
+
+  /* 输入框（照他们的 ChatInput：rounded-2xl + 大阴影） */
+  .composer{flex:none; width:100%; max-width:760px; margin:0 auto; padding:8px 32px 16px}
+  .cbox{border:1px solid var(--border); border-radius:16px; background:var(--surface); box-shadow:var(--shadow-composer); padding:10px 10px 8px 14px}
+  .cbox:focus-within{border-color:var(--border-strong)}
+  .cbox input{display:block; width:100%; border:0; outline:none; background:transparent; font-size:14px; color:var(--fg); padding:2px 0}
+  .cbox input::placeholder{color:var(--fg3)}
+  .cbar{display:flex; align-items:center; gap:6px; margin-top:8px}
+  .cbar .hint{font-size:11px; color:var(--fg3)}
+  .send{margin-left:auto; width:28px; height:28px; border-radius:8px; border:0; background:var(--fg); color:#fff;
+    display:grid; place-items:center; flex:none; transition:background .2s}
+  .send:hover{background:#3a3a3a}
+  .send svg{width:13px; height:13px}
+
+  /* ── 右：拆解结果（= ChatPane 右边那个 400 宽任务台）────── */
+  .console{display:flex; flex-direction:column; min-height:0; background:var(--surface); border-left:1px solid var(--border)}
+  .con-head{flex:none; display:flex; align-items:center; gap:12px; height:64px; padding:0 16px; border-bottom:1px solid var(--border)}
+  .con-head h2{margin:0; font-size:16px; font-weight:600}
+  .con-head .sub{font-size:12px; color:var(--fg3); margin-top:2px}
+  .con-head .right{margin-left:auto; display:flex; gap:6px}
+
+  .con-body{flex:1; min-height:0; overflow:auto; padding:0 16px 20px}
+  .mini{display:grid; grid-template-columns:repeat(4,1fr); background:var(--surface-subtle);
+    border:1px solid var(--border); border-radius:12px; margin-top:14px}
+  .mini div{padding:10px 10px; border-left:1px solid var(--border)}
+  .mini div:first-child{border-left:0}
+  .mini b{display:block; font-size:20px; font-weight:600; letter-spacing:-.02em; font-variant-numeric:tabular-nums; line-height:1.3}
+  .mini b small{font-size:11px; font-weight:500; color:var(--fg3); margin-left:2px; letter-spacing:0}
+  .mini span{display:block; font-size:11px; color:var(--fg3); margin-top:1px}
+
+  .tabs{display:flex; gap:18px; margin-top:16px; border-bottom:1px solid var(--border); font-size:13px; color:var(--fg3)}
+  .tab{padding:8px 0; border:0; background:none; border-bottom:2px solid transparent; margin-bottom:-1px;
+    display:inline-flex; align-items:baseline; gap:5px; transition:color .2s}
+  .tab .n{font-size:11px; color:var(--fg3); font-variant-numeric:tabular-nums}
+  .tab:hover{color:var(--fg2)}
+  .tab.on{color:var(--fg); border-color:var(--fg); font-weight:600}
+  .pane{display:none; padding-top:2px}
+  .pane.on{display:block}
+
+  .clause{display:flex; gap:10px; align-items:flex-start; padding:11px 0; border-bottom:1px solid var(--border)}
+  .clause:last-child{border-bottom:0}
+  .clause .mk{width:14px; flex:none; font-size:12px; line-height:20px; text-align:center}
+  .clause .mk.star{color:var(--warn)}
+  .clause .mk.tri{color:#635c8e}
+  .clause .b{flex:1; min-width:0}
+  .clause .tx{font-size:13px; line-height:1.55}
+  .clause .src{font-size:11px; color:var(--fg3); margin-top:2px}
+  .pg{font-family:var(--mono); font-size:10.5px}
+  .badge{display:inline-flex; align-items:center; gap:5px; white-space:nowrap; border-radius:999px;
+    padding:2px 8px; font-size:11px; font-weight:500; border:1px solid; margin-top:2px}
+  .badge i{width:5px; height:5px; border-radius:50%; display:inline-block}
+  .badge.ok{color:var(--ok); background:var(--ok-soft); border-color:rgba(63,125,99,.2)}
+  .badge.ok i{background:var(--ok)}
+  .badge.wait{color:var(--warn); background:var(--warn-soft); border-color:rgba(154,106,48,.2)}
+  .badge.wait i{background:var(--warn)}
+
+  .ck{display:flex; align-items:center; gap:9px; padding:11px 0; border-bottom:1px solid var(--border); font-size:13px}
+  .ck:last-child{border-bottom:0}
+  .ck svg{width:15px; height:15px; flex:none}
+  .ck .s{margin-left:auto}
+  .q{padding:12px 0; border-bottom:1px solid var(--border)}
+  .q:last-child{border-bottom:0}
+  .q .quote{font-size:13px; line-height:1.55}
+  .q .ask{font-size:12.5px; color:var(--fg2); margin-top:4px}
+  .q .src{font-size:11.5px; color:var(--fg3); margin-top:4px}
+
+  @media (max-width:1180px){ .app{grid-template-columns:260px minmax(0,1fr)} .console{display:none} }
+  @media (max-width:860px){ .app{grid-template-columns:1fr} .side{display:none} }
+</style>
+</head>
+<body>
+
+<div class="app" id="app">
+
+  <!-- 左：文档 -->
+  <aside class="side">
+    <div class="side-head">
+      <div class="tile">B</div>
+      <div class="who">
+        <h1>BidLens</h1>
+        <p>3 份文档</p>
+      </div>
+      <button class="icbtn" title="收起侧栏" onclick="toggleSide()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>
+      </button>
+    </div>
+
+    <div class="side-block">
+      <span class="slabel">工作台</span>
+      <div class="resrow">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>
+        文档库<span class="n">3</span>
+      </div>
+      <div class="resrow">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+        待办<span class="n">2</span>
+      </div>
+      <div class="resrow">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+        设置
+      </div>
+    </div>
+
+    <div class="side-new">
+      <button class="btn primary">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        上传招标文件
+      </button>
+      <input class="search" placeholder="搜索文档">
+    </div>
+
+    <div class="side-list">
+      <span class="slabel">最近</span>
+      <div class="doc on">
+        <div class="t">瓜州县公安局智慧交管能力提升…</div>
+        <div class="m">15 条 · 100 分 · 今天 14:18</div>
+      </div>
+      <div class="doc">
+        <div class="t">某县人民医院信息化改造采购</div>
+        <div class="m">23 条 · 100 分 · 今天 11:02</div>
+      </div>
+      <div class="doc">
+        <div class="t">某市档案馆数字化项目</div>
+        <div class="m">7 条 · 昨天</div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- 中：对话 -->
+  <main class="chat">
+    <header class="chead">
+      <div>
+        <div class="ttl">瓜州县公安局智慧交管能力提升暨道路交通感知设备建设项目</div>
+        <div class="sub">162 页 · 用时 48 秒 · 今天 14:18</div>
+      </div>
+      <div class="right">
+        <span class="pill"><i></i>已读完</span>
+        <button class="btn">导出</button>
+        <button class="btn primary">算评分</button>
+      </div>
+    </header>
+
+    <div class="chat-body">
+      <div class="chat-col">
+
+        <!-- 欢迎屏：照 DataTaskWelcome -->
+        <div class="welcome" id="welcome">
+          <div class="hero">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></svg>
+          </div>
+          <h2>这份招标文件已经读完了</h2>
+          <p class="sub">15 条实质性条款、7 个评分项、6 项合规体检、2 条澄清问题。想先看哪一块，直接问。</p>
+          <div class="wchips">
+            <span class="chip">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="width:13px;height:13px"><path d="M12 3l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.4z"/></svg>
+              查条款
+            </span>
+            <span class="chip">算分</span>
+            <span class="chip">缺什么材料</span>
+          </div>
+
+          <div class="prompts">
+            <button class="prompt" onclick="ask(this)">
+              <div class="top">
+                <div>
+                  <div class="ttl">这条条款为什么是待确认的</div>
+                  <div class="desc">问第 46 页那条 ★ 技术参数</div>
+                </div>
+                <span class="use">用它问</span>
+              </div>
+              <p class="q">“第 46 页的技术参数条款为什么待确认？”</p>
+            </button>
+            <button class="prompt" onclick="ask(this)">
+              <div class="top">
+                <div>
+                  <div class="ttl">这 100 分怎么构成的</div>
+                  <div class="desc">7 个评分项，逐项列出来</div>
+                </div>
+                <span class="use">用它问</span>
+              </div>
+              <p class="q">“评分表的 100 分怎么构成的？”</p>
+            </button>
+            <button class="prompt" onclick="ask(this)">
+              <div class="top">
+                <div>
+                  <div class="ttl">还缺什么材料</div>
+                  <div class="desc">对照 15 条实质性条款查一遍</div>
+                </div>
+                <span class="use">用它问</span>
+              </div>
+              <p class="q">“对照实质性条款，我还缺哪些材料？”</p>
+            </button>
+          </div>
+
+          <p class="kbdhint">在输入框里打 <kbd>@</kbd> 可以点名某一条条款</p>
+        </div>
+
+        <!-- 对话态（点上面卡片会出现） -->
+        <div class="thread" id="thread">
+          <div class="msg user">第 46 页的技术参数条款为什么待确认？</div>
+          <div class="msg ai">
+            <p>它在第 46 页，是从一张表格里读出来的 ★ 条款；原文跨了两行，断句有没有断对需要你看一眼，所以标了待确认。</p>
+            <div class="qbox">“所投产品的逐项技术要求须满足招标文件规定，负偏离将按评分标准扣分。”</div>
+            <button class="srcbtn">p.46 · 技术参数</button>
+            <div class="mactions">
+              <button class="mbtn primary">确认这条</button>
+              <button class="mbtn">看原文</button>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <div class="composer">
+      <div class="cbox">
+        <input placeholder="问这份文件里的任何事…">
+        <div class="cbar">
+          <span class="hint">回答只基于这份文件 · 都带出处</span>
+          <button class="send">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m6 11 6-6 6 6"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- 右：拆解结果（任务台） -->
+  <aside class="console">
+    <div class="con-head">
+      <div>
+        <h2>拆解结果</h2>
+        <div class="sub">15 条条款 · 100 分 · 4/6 体检 · 2 条澄清</div>
+      </div>
+      <div class="right">
+        <button class="icbtn" title="导出">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12"/><path d="m6 10 6 6 6-6"/><path d="M4 20h16"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="con-body">
+      <div class="mini">
+        <div><b>15<small>条</small></b><span>实质性条款</span></div>
+        <div><b>100<small>分</small></b><span>评分表</span></div>
+        <div><b>4<small>/6</small></b><span>合规体检</span></div>
+        <div><b>2</b><span>澄清问题</span></div>
+      </div>
+
+      <div class="tabs" role="tablist">
+        <button class="tab on" onclick="tab(this,'p1')">条款 <span class="n">15</span></button>
+        <button class="tab" onclick="tab(this,'p2')">体检 <span class="n">6</span></button>
+        <button class="tab" onclick="tab(this,'p3')">澄清 <span class="n">2</span></button>
+      </div>
+
+      <div class="pane on" id="p1">
+        <div class="clause">
+          <div class="mk star">★</div>
+          <div class="b"><div class="tx">投标文件须按招标文件要求的格式编制，未按要求装订的投标将被否决。</div><div class="src"><span class="pg">p.12</span> · 投标文件的编制</div></div>
+          <div class="badge ok"><i></i>已确认</div>
+        </div>
+        <div class="clause">
+          <div class="mk star">★</div>
+          <div class="b"><div class="tx">投标人具备有效的营业执照，且经营范围包含本次采购内容。</div><div class="src"><span class="pg">p.22</span> · 资格要求</div></div>
+          <div class="badge ok"><i></i>已确认</div>
+        </div>
+        <div class="clause">
+          <div class="mk tri">▲</div>
+          <div class="b"><div class="tx">所投产品的逐项技术要求须满足招标文件规定，负偏离将按评分标准扣分。</div><div class="src"><span class="pg">p.46</span> · 技术参数</div></div>
+          <div class="badge wait"><i></i>待确认</div>
+        </div>
+        <div class="clause">
+          <div class="mk star">★</div>
+          <div class="b"><div class="tx">投标保证金：人民币 5 万元，须在投标截止时间前到账。</div><div class="src"><span class="pg">p.24</span> · 投标保证金</div></div>
+          <div class="badge ok"><i></i>已确认</div>
+        </div>
+      </div>
+
+      <div class="pane" id="p2">
+        <div class="ck">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#3f7d63" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.3 2.3 2.3 4.7-4.9"/></svg>
+          报价不超过最高限价<span class="s badge ok"><i></i>通过</span>
+        </div>
+        <div class="ck">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#3f7d63" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.3 2.3 2.3 4.7-4.9"/></svg>
+          金额大小写一致<span class="s badge ok"><i></i>通过</span>
+        </div>
+        <div class="ck">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#3f7d63" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.3 2.3 2.3 4.7-4.9"/></svg>
+          投标有效期 ≥ 要求<span class="s badge ok"><i></i>通过</span>
+        </div>
+        <div class="ck">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#3f7d63" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.3 2.3 2.3 4.7-4.9"/></svg>
+          项目编号一致<span class="s badge ok"><i></i>通过</span>
+        </div>
+        <div class="ck">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#3f7d63" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.3 2.3 2.3 4.7-4.9"/></svg>
+          未出现其他公司名称<span class="s badge ok"><i></i>通过</span>
+        </div>
+        <div class="ck">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#9a6a30" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4.5"/><circle cx="12" cy="16" r=".6" fill="#9a6a30" stroke="none"/></svg>
+          投标文件盖章<span class="s badge wait"><i></i>待确认</span>
+        </div>
+      </div>
+
+      <div class="pane" id="p3">
+        <div class="q">
+          <div class="quote">“售后服务响应时间原则上不超过 2 小时。”</div>
+          <div class="ask">是否属于硬性要求？超时如何认定？</div>
+          <div class="src"><span class="pg">p.57</span> · 评标办法</div>
+        </div>
+        <div class="q">
+          <div class="quote">“核心产品为第 3 项，可采用同等档次产品。”</div>
+          <div class="ask">是否允许替代品牌？需要提供哪些证明材料？</div>
+          <div class="src"><span class="pg">p.62</span> · 采购需求</div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+</div>
+
+<script>
+  function tab(btn, id){
+    document.querySelectorAll('.tab').forEach(function(b){ b.classList.remove('on'); });
+    document.querySelectorAll('.pane').forEach(function(p){ p.classList.remove('on'); });
+    btn.classList.add('on');
+    document.getElementById(id).classList.add('on');
+  }
+  function toggleSide(){
+    document.getElementById('app').classList.toggle('side-collapsed');
+  }
+  function ask(btn){
+    document.getElementById('welcome').classList.add('hide');
+    document.getElementById('thread').classList.add('on');
+  }
+  if (location.hash === '#thread') ask();
+</script>
+</body>
+</html>
